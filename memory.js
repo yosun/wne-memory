@@ -312,6 +312,8 @@ export function host(
             s.policy !== "independent" &&
             ["planning", "creation", "reconsideration"].includes(s.stage))),
     );
+    if (r.kind === "artifact" && r.payload.digest)
+      guard(allowed(r.payload.digest));
     if (r.kind === "artifact" && r.payload.reviewDigest) {
       const { pin, reviewDigest } = r.payload;
       const receipt = externalAuthority?.(reviewDigest);
@@ -599,6 +601,51 @@ export function host(
         s.stage = "evaluation";
       } else s.failure = evidence;
       return { evidence, ...result };
+    }
+    // Operator-bound sidecar. The evidence resolver, never the model, supplies
+    // the pinned readback and player observations. No write to WNE occurs here.
+    if (tool === "remember_native") {
+      guard(
+        live && !s.externalOnly && s.stage === "creation" && s.checkpoint,
+        "stage_locked",
+      );
+      guard(
+        a.measurement?.digest === a.digest &&
+          /^[0-9a-f]{64}$/.test(a.digest) &&
+          hash(a.measurement) === a.evidence,
+        "pin_mismatch",
+      );
+      guard(
+        [a.name, a.procedure, a.conditions].every(
+          (v) => typeof v === "string" && v.trim() && v.length <= 1800,
+        ),
+        "invalid_parameters",
+      );
+      const subject = put(
+        s,
+        "artifact",
+        { digest: a.digest, units: "m", rights: "Private native draft" },
+        [s.checkpoint, ...(s.exposed ? s.inputs : [])],
+      );
+      const proof = put(s, "evidence", a.measurement, [subject]);
+      const id = put(
+        s,
+        "capability",
+        {
+          technique: {
+            name: a.name,
+            procedure: a.procedure,
+            conditions: a.conditions,
+          },
+          evidence: proof,
+          verification: "reported",
+          scope:
+            "One private native revision. Not approved for sharing or confirmed transfer.",
+        },
+        [proof],
+      );
+      (s.nativeMethods ??= []).push(id);
+      return { id, evidence: proof, verification: "reported" };
     }
     if (tool === "memory_remember") {
       guard(

@@ -48,3 +48,7 @@ For the ten-session experiment, see the [review controls and expanded realism in
 ## Cross-model intake
 
 Homogeneous-model trials are closed; keep their evidence separate. The [external technique gate](EXTERNAL.md) stages an Atlas revision or external WNE contribution for operator review. No source is preapproved. The private proposal and demonstration live under `.local/inheritance/`; no generation command is part of this intake.
+
+## Native authoring
+
+Use the [native WNE adapter](native/README.md) for new work, not the historical experiment envelopes. Memory can be connected as an additional capability and has no control of the draft head. Private studio content remains under `.local/`.
