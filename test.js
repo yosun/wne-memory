@@ -225,3 +225,41 @@ test(
       assert.equal(supports({ ...observation, comparison }), false);
   },
 );
+
+test("live host: only sealed, passing evidence crosses sessions after a checkpoint", async () => {
+  const h = host(":memory:", { live: true });
+  const cfg = { ...config, route: "street" };
+  const publish = async (pass) => {
+    const s = session(h, cfg);
+    const attempts = [
+      {
+        generator: hash("test"),
+        usage: null,
+        recipe: hash("artifact"),
+        tests: { pass, summary: { walk: pass } },
+      },
+    ];
+    const contribution = { technique: { name: "test-only" } };
+    assert.throws(() => h.recordLive(s.t, attempts, contribution));
+    await s.send("commit", commit);
+    await s.send("create");
+    const id = h.recordLive(s.t, attempts, contribution);
+    assert.throws(() => h.recordLive(s.t, attempts, contribution));
+    return id;
+  };
+  assert.equal(await publish(false), null);
+  const id = await publish(true);
+  const staged = session(h, { ...cfg, inputs: [id] }),
+    control = session(h, { ...cfg, policy: "independent", inputs: [id] });
+  for (const arm of [staged, control]) {
+    assert.equal((await arm.send("memory_recall")).code, "stage_locked");
+    await arm.send("commit", commit);
+  }
+  assert.equal((await control.send("memory_recall")).code, "stage_locked");
+  const candidate = (await staged.send("memory_recall")).data.candidates[0];
+  assert.equal(candidate.id, id);
+  assert.equal(candidate.payload.verification, "reported");
+  h.revoke(candidate.payload.evidence);
+  assert.equal((await staged.send("memory_recall")).code, "not_available");
+  h.close();
+});

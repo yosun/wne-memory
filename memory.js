@@ -26,13 +26,13 @@ const usage = {
   input: null,
   output: null,
 };
-export function host(path = ".local/memory.db") {
+export function host(path = ".local/memory.db", { live = false } = {}) {
   const atlas = JSON.parse(readFileSync(".local/atlas.json")),
     lamp = atlas.lamp;
   const db = new DatabaseSync(path),
     run = (sql, ...args) => db.prepare(sql).run(...args),
     all = (sql, ...args) => db.prepare(sql).all(...args);
-  db.exec(`pragma user_version=1;
+  db.exec(`pragma busy_timeout=5000; pragma user_version=1;
  create table if not exists sessions(token text primary key,state text);
  create table if not exists records(id text primary key, owner text, kind text, body text);
  create index if not exists byOwner on records(owner,kind);
@@ -89,7 +89,7 @@ export function host(path = ".local/memory.db") {
   ) {
     guard(
       ["independent", "staged", "immediate"].includes(policy) &&
-        Object.hasOwn(routes, route),
+        (live ? route === "street" : Object.hasOwn(routes, route)),
     );
     for (const id of inputs) {
       const producer = all(
@@ -138,12 +138,75 @@ export function host(path = ".local/memory.db") {
     s.intent = put(s, "intent", {
       brief,
       route,
-      facts: routes[route],
+      facts: live ? { clearWidthM: 2, minLengthM: 24 } : routes[route],
       protected: ["camera", "layout", "route"],
       tests: ["contact", "strip", "support", "walk", "blind review"],
     });
     save(token, s);
     return token;
+  }
+  // Operator-only import of measured live worlds. Not exposed by MCP.
+  function recordLive(t, attempts, contribution) {
+    guard(live && !busy);
+    const s = access(t);
+    guard(s.stage === "creation" && !s.closed && s.checkpoint);
+    db.exec("begin immediate");
+    try {
+      const refs = [];
+      let previous = s.checkpoint;
+      for (const attempt of attempts) {
+        const id = put(
+          s,
+          "transformation",
+          {
+            operation: "buildWorld.v1",
+            previous,
+            generator: attempt.generator,
+            usage: attempt.usage,
+          },
+          [previous, ...(s.exposed ? s.inputs : [])],
+        );
+        const artifact = attempt.recipe
+          ? put(
+              s,
+              "artifact",
+              { digest: attempt.recipe, units: "m", rights: "private" },
+              [id],
+            )
+          : id;
+        const evidence = put(s, "evidence", attempt.tests, [artifact]);
+        refs.push(evidence);
+        previous = artifact;
+      }
+      const final = attempts.at(-1);
+      s.evidence = refs.at(-1);
+      s.head = previous;
+      if (final.tests.pass && contribution.technique) {
+        s.method = put(
+          s,
+          "capability",
+          {
+            technique: contribution.technique,
+            observations: final.tests.summary,
+            scope:
+              "Single scene only. Host verified build and sampled route, not causal claim, visual quality or transfer.",
+            verification: "reported",
+            evidence: s.evidence,
+          },
+          refs,
+        );
+      }
+      s.stage = "reconsideration";
+      s.assessment = contribution;
+      s.closed = true;
+      save(t, s);
+      event(t, s, "seal_live", contribution, { id: s.method ?? null }, 0);
+      db.exec("commit");
+      return s.method ?? null;
+    } catch (e) {
+      db.exec("rollback");
+      throw e;
+    }
   }
   function read(s, id, deep = false) {
     guard(typeof id === "string" && allowed(id));
@@ -233,7 +296,7 @@ export function host(path = ".local/memory.db") {
           brief: s.brief,
           policy: s.policy,
           snapshot: s.snapshotId,
-          facts: routes[s.route],
+          facts: live ? { clearWidthM: 2, minLengthM: 24 } : routes[s.route],
           exposed: !!s.exposed,
         },
         [s.intent],
@@ -534,7 +597,11 @@ export function host(path = ".local/memory.db") {
           sequence,
           status: "ok",
           data,
-          warnings: ["Uncontrolled local fixture"],
+          warnings: [
+            live
+              ? "Private live study, no independent verdict"
+              : "Uncontrolled local fixture",
+          ],
           usage,
         };
         if (write)
@@ -569,6 +636,7 @@ export function host(path = ".local/memory.db") {
   }
   return {
     start,
+    recordLive,
     call,
     state,
     atlas,
