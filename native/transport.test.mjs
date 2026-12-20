@@ -62,7 +62,10 @@ test("opaque save and edit round-trip the real Nexus sculpture; control has iden
   assert.equal((await h.call("my_drafts")).drafts.length, 0);
   const a = await sendVerified(h, "save_draft", JSON.stringify(args), recipe);
   assert.equal(a.digest, digest);
+  const { behaviors, variants } = (await h.call("creator_guide", {})).behaviors.example;
   const changes = {
+    variants,
+    behaviors,
     title: "Round trip • 星",
     programs: {
       ...recipe.programs,
@@ -86,6 +89,16 @@ test("opaque save and edit round-trip the real Nexus sculpture; control has iden
     ...changes,
   });
   assert.notEqual(b.digest, a.digest);
+  const read = await extended.call("read_draft", {
+    id: a.id, digest: b.digest, field: "behaviors",
+  });
+  assert.deepEqual(read.slice.value, behaviors);
+  await assert.rejects(
+    extended.call("edit_draft", {
+      ...args2, previous: b.digest, changes: { variants: {} },
+    }),
+    /Unknown variant/,
+  );
   await assert.rejects(h.call("edit_draft", args2), /Stale/);
   const bad = {
     ...args2,
