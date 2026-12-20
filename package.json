@@ -5,8 +5,9 @@
   "scripts": {
     "refresh": "node ingest.js",
     "pilot": "node pilot.js",
-    "test": "node --test test.js realism.test.js",
+    "test": "node --test test.js realism.test.js external.test.js",
     "start": "node review.js",
+    "source:review": "node source-review.js",
     "craft": "node craft/serve.mjs"
   }
 }

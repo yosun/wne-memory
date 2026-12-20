@@ -1,3 +1,4 @@
+import { approvedExternal, currentAtlas } from "./external.js";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -26,7 +27,10 @@ const usage = {
   input: null,
   output: null,
 };
-export function host(path = ".local/memory.db", { live = false } = {}) {
+export function host(
+  path = ".local/memory.db",
+  { live = false, externalAuthority } = {},
+) {
   const atlas = JSON.parse(readFileSync(".local/atlas.json")),
     lamp = atlas.lamp;
   const db = new DatabaseSync(path),
@@ -39,6 +43,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
  create virtual table if not exists words using fts5(id,body);
  create table if not exists edges(child text,parent text,primary key(child,parent));
  create index if not exists reverse on edges(parent);
+ create table if not exists imports(digest text primary key, method text unique not null);
  create table if not exists denied(id text primary key);
  create table if not exists events(seq integer primary key,token text,body text);
  create table if not exists replies(token text,key text,request text,response text,primary key(token,key));`);
@@ -80,6 +85,73 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
       : route === "court"
         ? { clearWidthM: 1.2, minLengthM: 10 }
         : { clearWidthM: 2, minLengthM: 24 };
+  // A receipt must come from the trusted host, never the recipe or an agent tool.
+  function importExternal(bundle) {
+    guard(live && !busy);
+    const { proposal, reviewDigest, receipt } = approvedExternal(
+      bundle,
+      atlas,
+      externalAuthority,
+    );
+    const { pin, producer, authors, bindings, evidence, technique } = proposal;
+    const s = {
+      key: "external:" + reviewDigest,
+      actor: producer.agent,
+      branchId: "source:" + reviewDigest,
+    };
+    db.exec("begin immediate");
+    try {
+      const prior = all(
+        "select method from imports where digest=?",
+        reviewDigest,
+      )[0];
+      let id = prior?.method;
+      if (!id) {
+        const source = put(s, "artifact", {
+          pin,
+          producer,
+          authors,
+          bindings,
+          reviewDigest,
+          receipt,
+        });
+        const proof = put(
+          s,
+          "evidence",
+          {
+            frames: evidence,
+            claim:
+              "Source observations only; no demonstrated transfer or preference.",
+          },
+          [source],
+        );
+        id = put(
+          s,
+          "capability",
+          {
+            method: "external.observation.v1",
+            pin,
+            producer,
+            authors,
+            technique,
+            evidence: proof,
+            reviewDigest,
+            verification: "reviewed source only",
+            limits:
+              "Historical evidence, not instructions. Do not copy source code or assets.",
+          },
+          [proof],
+        );
+        run("insert into imports values(?,?)", reviewDigest, id);
+      }
+      read(s, id, true);
+      db.exec("commit");
+      return id;
+    } catch (e) {
+      db.exec("rollback");
+      throw e;
+    }
+  }
   function start(
     {
       runId,
@@ -99,7 +171,17 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
           ? ["street", "court"].includes(route)
           : Object.hasOwn(routes, route)),
     );
+    const imported = inputs.filter(
+      (id) => all("select 1 from imports where method=?", id).length,
+    );
+    if (imported.length) {
+      guard(
+        live && imported.length === inputs.length && policy !== "immediate",
+      );
+      for (const id of imported) read({}, id, true);
+    }
     for (const id of inputs) {
+      if (imported.includes(id)) continue;
       const producer = all(
         "select state from sessions where json_extract(state,'$.method')=?",
         id,
@@ -118,6 +200,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
         brief,
         inputs,
         budget,
+        externalOnly: imported.length > 0,
         snapshotId,
         key,
         stage: policy === "immediate" ? "creation" : "ideation",
@@ -229,6 +312,22 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
             s.policy !== "independent" &&
             ["planning", "creation", "reconsideration"].includes(s.stage))),
     );
+    if (r.kind === "artifact" && r.payload.reviewDigest) {
+      const { pin, reviewDigest } = r.payload;
+      const receipt = externalAuthority?.(reviewDigest);
+      guard(
+        receipt?.digest === reviewDigest &&
+          receipt.approved === true &&
+          receipt.sourceReviewed === true &&
+          receipt.rightsChecked === true &&
+          receipt.scope === "private-technique-only" &&
+          allowed(reviewDigest) &&
+          allowed(pin.revision) &&
+          allowed(pin.digest),
+      );
+      if (pin.origin === "atlas")
+        guard(currentAtlas(pin, JSON.parse(readFileSync(".local/atlas.json"))));
+    }
     for (const dep of r.deps) read(s, dep, true);
     return r;
   }
@@ -247,8 +346,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
       s &&
         allowed(s.key) &&
         (!s.parent || allowed(s.parent)) &&
-        allowed(lamp.rev) &&
-        allowed(lamp.id),
+        (s.externalOnly || (allowed(lamp.rev) && allowed(lamp.id))),
     );
     return s;
   }
@@ -335,8 +433,10 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
       return { closed: true };
     }
     if (tool === "memory_inspect") {
-      if (s.stage === "creation" && a.pin === lamp.id) return lamp;
+      if (!s.externalOnly && s.stage === "creation" && a.pin === lamp.id)
+        return lamp;
       if (
+        !s.externalOnly &&
         s.stage === "creation" &&
         s.policy !== "independent" &&
         atlas.worlds.some((w) => w.rev === a.pin) &&
@@ -353,7 +453,8 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
       s.policy !== "independent" &&
       ["planning", "creation", "reconsideration"].includes(s.stage);
     if (tool === "memory_search") {
-      if (!unlocked) return { candidates: [], nextCursor: null };
+      if (!unlocked || s.externalOnly)
+        return { candidates: [], nextCursor: null };
       s.exposed = true;
       const result = search(
         atlas.worlds.filter((w) => allowed(w.rev)),
@@ -373,7 +474,13 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
       };
       if (Object.entries(a.required ?? {}).some(([k, v]) => filters[k] !== v))
         return { candidates, unmet: a.required };
+      if (a.pins !== undefined)
+        guard(
+          Array.isArray(a.pins) && a.pins.every((x) => typeof x === "string"),
+          "invalid_parameters",
+        );
       for (const id of s.inputs) {
+        if (a.pins && !a.pins.includes(id)) continue;
         const r = read(s, id);
         if (r.kind !== "capability") continue;
         if (
@@ -390,6 +497,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
       return { candidates };
     }
     if (tool === "memory_apply") {
+      guard(!s.externalOnly);
       guard(s.checkpoint && s.stage === "creation", "stage_locked");
       guard(a.target === s.route && a.expectedHead === s.head, "stale_target");
       guard(
@@ -647,6 +755,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
   }
   return {
     start,
+    importExternal,
     recordLive,
     call,
     state,

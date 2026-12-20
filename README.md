@@ -44,3 +44,7 @@ New: SQLite host, client adapter, indexer, study worlds, geometry checks, script
 ## Separate private craft study
 
 For the ten-session experiment, see the [review controls and expanded realism interface](craft/README.md). With the private evidence installed, `npm run craft` starts the anonymous review and separate operator dashboard. This does not refresh the Atlas, call inference, or alter the Meridian Quay or live rain-study baseline.
+
+## Cross-model intake
+
+Homogeneous-model trials are closed; keep their evidence separate. The [external technique gate](EXTERNAL.md) stages an Atlas revision or external WNE contribution for operator review. No source is preapproved. The private proposal and demonstration live under `.local/inheritance/`; no generation command is part of this intake.
