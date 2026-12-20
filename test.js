@@ -263,3 +263,23 @@ test("live host: only sealed, passing evidence crosses sessions after a checkpoi
   assert.equal((await staged.send("memory_recall")).code, "not_available");
   h.close();
 });
+
+test("court refinements fork one unexposed checkpoint with the correct task facts", async () => {
+  const h = host(":memory:", { live: true });
+  const cfg = { ...config, route: "court" };
+  const parent = session(h, cfg);
+  const root = await parent.send("commit", commit);
+  for (const policy of ["independent", "staged"]) {
+    const arm = session(h, { ...cfg, branchId: policy, policy }, parent.t);
+    const result = await arm.send("memory_inspect", {
+      pin: root.data.checkpoint,
+    });
+    assert.equal(result.data.payload.exposed, false);
+    assert.equal(result.data.payload.digest, root.data.digest);
+    assert.deepEqual(result.data.payload.facts, {
+      clearWidthM: 1.2,
+      minLengthM: 10,
+    });
+  }
+  h.close();
+});

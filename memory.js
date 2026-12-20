@@ -74,6 +74,12 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
     JSON.parse(
       all("select body from records where id=?", id)[0]?.body ?? "null",
     );
+  const factsFor = (route) =>
+    !live
+      ? routes[route]
+      : route === "court"
+        ? { clearWidthM: 1.2, minLengthM: 10 }
+        : { clearWidthM: 2, minLengthM: 24 };
   function start(
     {
       runId,
@@ -89,7 +95,9 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
   ) {
     guard(
       ["independent", "staged", "immediate"].includes(policy) &&
-        (live ? route === "street" : Object.hasOwn(routes, route)),
+        (live
+          ? ["street", "court"].includes(route)
+          : Object.hasOwn(routes, route)),
     );
     for (const id of inputs) {
       const producer = all(
@@ -138,7 +146,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
     s.intent = put(s, "intent", {
       brief,
       route,
-      facts: live ? { clearWidthM: 2, minLengthM: 24 } : routes[route],
+      facts: factsFor(route),
       protected: ["camera", "layout", "route"],
       tests: ["contact", "strip", "support", "walk", "blind review"],
     });
@@ -296,7 +304,7 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
           brief: s.brief,
           policy: s.policy,
           snapshot: s.snapshotId,
-          facts: live ? { clearWidthM: 2, minLengthM: 24 } : routes[s.route],
+          facts: factsFor(s.route),
           exposed: !!s.exposed,
         },
         [s.intent],
@@ -359,7 +367,10 @@ export function host(path = ".local/memory.db", { live = false } = {}) {
     if (tool === "memory_recall") {
       guard(unlocked, "stage_locked");
       const candidates = [];
-      const filters = { clearWidthM: 2, navigation: "walk" };
+      const filters = {
+        clearWidthM: factsFor(s.route).clearWidthM ?? 2,
+        navigation: "walk",
+      };
       if (Object.entries(a.required ?? {}).some(([k, v]) => filters[k] !== v))
         return { candidates, unmet: a.required };
       for (const id of s.inputs) {
