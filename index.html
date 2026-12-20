@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="data:," /><title>Meridian Quay — WNE Memory</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 1440px;
+      padding: 0 4vw 60px;
+      background: #f7f6f0;
+      color: #183e37;
+      font: 15px/1.5 system-ui;
+    }
+    header,
+    nav,
+    .row,
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid #bcc9bc;
+      padding: 21px 0;
+      font-size: 19px;
+      letter-spacing: -0.5px;
+    }
+    strong {
+      font-weight: 660;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      border: 1px solid #bdc9bd;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      padding: 10px 15px;
+      font: inherit;
+    }
+    button,
+    summary {
+      cursor: pointer;
+    }
+    button.active,
+    button:hover,
+    button.primary {
+      color: white;
+      background: #164e43;
+      border-color: #164e43;
+    }
+    nav button {
+      border: none;
+      font-size: 14px;
+    }
+    small,
+    .label {
+      font:
+        12px/1.5 ui-monospace,
+        monospace;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    h1,
+    h2 {
+      font: normal clamp(38px, 5vw, 70px)/1.03 Georgia;
+      letter-spacing: -0.05em;
+      margin: 12px 0;
+    }
+    h2 {
+      font-size: 32px;
+    }
+    p {
+      margin: 8px 0 20px;
+      color: #4b625a;
+    }
+    main {
+      padding-top: 34px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: 2.15fr 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1.62;
+      background: #233f43;
+      border-radius: 10px;
+    }
+    .controls {
+      margin: 12px 0;
+      font-size: 13px;
+      justify-content: start;
+      gap: 6px;
+    }
+    .controls button {
+      padding: 7px 12px;
+    }
+    aside {
+      border-top: 2px solid;
+      padding: 18px 0;
+    }
+    article,
+    details {
+      border-top: 1px solid #cad2c6;
+      padding: 13px 0;
+    }
+    summary {
+      font-weight: 600;
+    }
+    pre {
+      max-height: 450px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    a {
+      color: #006957;
+    }
+    #tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 24px 0 18px;
+    }
+    #tabs button {
+      text-align: left;
+      padding: 14px;
+    }
+    #tabs small {
+      display: block;
+      opacity: 0.8;
+      margin-bottom: 4px;
+    }
+    #error {
+      color: #a03720;
+    }
+    #atlas input {
+      width: min(70vw, 480px);
+    }
+    .warn {
+      color: #a43820;
+    }
+    form label {
+      display: block;
+      margin: 8px 0;
+    }
+    form select {
+      padding: 6px;
+    }
+    textarea {
+      width: 100%;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 800px) {
+      section {
+        display: block;
+      }
+      #tabs {
+        grid-template-columns: 1fr 1fr;
+      }
+      nav {
+        gap: 0;
+      }
+      header {
+        padding: 12px 0;
+      }
+      main {
+        padding-top: 22px;
+      }
+    }
+  </style>
+  <dialog></dialog>
+  <header>
+    <strong>◈ &nbsp; WNE / Memory</strong>
+    <nav>
+      <button id="pilot">Transfer</button
+      ><button id="discover">Atlas search</button
+      ><button id="review">Review</button>
+    </nav>
+    <small>Local · Offline replay</small>
+  </header>
+  <main id="atlas" hidden>
+    <small>Discovery / Published metadata</small>
+    <h1>Find a starting point</h1>
+    <form id="search">
+      <input
+        id="query"
+        aria-label="Search Atlas"
+        value="Palace of Fine Arts lagoon evening"
+      />
+      <button class="primary">Search</button>
+    </form>
+    <p id="count"></p>
+    <div id="results"></div>
+  </main>
+  <main id="demo">
+    <div id="intro">
+      <small>Placement study &nbsp; / &nbsp; Scripted fixture</small>
+      <h1>Meridian Quay</h1>
+      <p id="brief"></p>
+      <div id="tabs"></div>
+    </div>
+    <div id="error" role="status"></div>
+    <section>
+      <div>
+        <canvas aria-label="Walkable WNE quay"></canvas>
+        <div class="controls">
+          <button id="entrance">1 · Entrance</button
+          ><button id="contact">2 · Contact</button
+          ><button id="oblique">3 · Oblique</button
+          ><button id="walk">Walk</button><small id="status"></small>
+        </div>
+        <p>W / S to step · ← / → to look · 1–3 for still views</p>
+      </div>
+      <aside id="info"></aside>
+    </section>
+    <div id="logs"></div>
+  </main>
+  <script type="module" src="/viewer.js"></script>
+</html>

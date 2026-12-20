@@ -1,0 +1,599 @@
+import { DatabaseSync } from "node:sqlite";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { canonical } from "./.local/src/publication-files.js";
+import { search } from "./search.js";
+import { place, check, build, routes } from "./quay.js";
+export const hash = (x) =>
+  createHash("sha256").update(canonical(x)).digest("hex");
+export const tools = [
+  "search",
+  "recall",
+  "inspect",
+  "apply",
+  "evaluate",
+  "remember",
+].map((t) => "memory_" + t);
+const guard = (ok, code = "not_available") => {
+  if (!ok) throw Error(code);
+};
+const now = () => new Date().toISOString();
+const usage = {
+  costUsd: null,
+  basis: "unknown",
+  provider: null,
+  model: null,
+  input: null,
+  output: null,
+};
+export function host(path = ".local/memory.db") {
+  const atlas = JSON.parse(readFileSync(".local/atlas.json")),
+    lamp = atlas.lamp;
+  const db = new DatabaseSync(path),
+    run = (sql, ...args) => db.prepare(sql).run(...args),
+    all = (sql, ...args) => db.prepare(sql).all(...args);
+  db.exec(`pragma user_version=1;
+ create table if not exists sessions(token text primary key,state text);
+ create table if not exists records(id text primary key, owner text, kind text, body text);
+ create index if not exists byOwner on records(owner,kind);
+ create virtual table if not exists words using fts5(id,body);
+ create table if not exists edges(child text,parent text,primary key(child,parent));
+ create index if not exists reverse on edges(parent);
+ create table if not exists denied(id text primary key);
+ create table if not exists events(seq integer primary key,token text,body text);
+ create table if not exists replies(token text,key text,request text,response text,primary key(token,key));`);
+  mkdirSync(".local/evidence", { recursive: true });
+  const allowed = (id) => !all("select 1 from denied where id=?", id).length;
+  const state = (t) =>
+    JSON.parse(
+      all("select state from sessions where token=?", t)[0]?.state ?? "null",
+    );
+  const save = (t, s) =>
+    run("insert or replace into sessions values(?,?)", t, canonical(s));
+  const put = (s, kind, payload, deps = []) => {
+    const id = randomUUID(),
+      r = {
+        id,
+        kind,
+        revision: 1,
+        schemaVersion: 1,
+        scope: "private",
+        owner: s.actor,
+        source: s.branchId,
+        createdAt: now(),
+        deps,
+        payload,
+      };
+    r.digest = hash(r);
+    run("insert into records values(?,?,?,?)", id, s.key, kind, canonical(r));
+    run("insert into words values(?,?)", id, canonical(payload));
+    for (const dep of deps) run("insert into edges values(?,?)", id, dep);
+    return id;
+  };
+  const get = (id) =>
+    JSON.parse(
+      all("select body from records where id=?", id)[0]?.body ?? "null",
+    );
+  function start(
+    {
+      runId,
+      branchId,
+      actor,
+      policy,
+      route,
+      brief,
+      inputs = [],
+      budget = null,
+    },
+    parent,
+  ) {
+    guard(
+      ["independent", "staged", "immediate"].includes(policy) &&
+        Object.hasOwn(routes, route),
+    );
+    for (const id of inputs) {
+      const producer = all(
+        "select state from sessions where json_extract(state,'$.method')=?",
+        id,
+      );
+      guard(producer.some((r) => JSON.parse(r.state).closed));
+    }
+    const token = randomUUID(),
+      key = randomUUID(),
+      snapshotId = hash([atlas.delivery, inputs]),
+      s = {
+        runId,
+        branchId,
+        actor,
+        policy,
+        route,
+        brief,
+        inputs,
+        budget,
+        snapshotId,
+        key,
+        stage: policy === "immediate" ? "creation" : "ideation",
+        head: "base",
+        controlled: false,
+      };
+    if (parent) {
+      const p = state(parent);
+      guard(
+        p?.checkpoint &&
+          !p.exposed &&
+          !p.closed &&
+          allowed(p.key) &&
+          p.route === route &&
+          p.runId === runId &&
+          p.brief === brief &&
+          p.snapshotId === snapshotId,
+      );
+      Object.assign(s, {
+        head: p.checkpoint,
+        checkpoint: p.checkpoint,
+        parent: p.key,
+        stage: "planning",
+      });
+    }
+    s.intent = put(s, "intent", {
+      brief,
+      route,
+      facts: routes[route],
+      protected: ["camera", "layout", "route"],
+      tests: ["contact", "strip", "support", "walk", "blind review"],
+    });
+    save(token, s);
+    return token;
+  }
+  function read(s, id, deep = false) {
+    guard(typeof id === "string" && allowed(id));
+    const r = get(id);
+    guard(
+      r &&
+        allowed(all("select owner from records where id=?", id)[0].owner) &&
+        (deep ||
+          id === s.checkpoint ||
+          all("select owner from records where id=?", id)[0].owner === s.key ||
+          (s.inputs.includes(id) &&
+            s.policy !== "independent" &&
+            ["planning", "creation", "reconsideration"].includes(s.stage))),
+    );
+    for (const dep of r.deps) read(s, dep, true);
+    return r;
+  }
+  function access(t) {
+    const s = state(t);
+    guard(s && s.snapshotId === hash([atlas.delivery, s.inputs]));
+    for (const id of [
+      ...s.inputs,
+      s.checkpoint,
+      s.pending,
+      s.evidence,
+      s.method,
+    ].filter(Boolean))
+      read(s, id, true);
+    guard(
+      s &&
+        allowed(s.key) &&
+        (!s.parent || allowed(s.parent)) &&
+        allowed(lamp.rev) &&
+        allowed(lamp.id),
+    );
+    return s;
+  }
+  const event = (t, s, tool, args, data, ms) => {
+    const e = {
+      runId: s.runId,
+      branchId: s.branchId,
+      stage: s.stage,
+      policy: s.policy,
+      snapshotId: s.snapshotId,
+      tool,
+      at: now(),
+      request: hash(args),
+      delivery: hash(data),
+      elapsedMs: ms,
+      usage,
+      pins: data.candidates?.map((c) => c.rev ?? c.id) ?? [
+        data.id ??
+          data.candidate ??
+          data.evidence ??
+          data.checkpoint ??
+          args.pin ??
+          null,
+      ],
+    };
+    return Number(
+      run("insert into events(token,body) values(?,?)", t, canonical(e))
+        .lastInsertRowid,
+    );
+  };
+  async function dispatch(t, s, tool, a) {
+    if (tool === "commit") {
+      guard(!s.checkpoint && s.head === a.expectedHead, "stale_target");
+      guard(
+        [
+          "layout",
+          "focus",
+          "approach",
+          "materials",
+          "lighting",
+          "protected",
+          "questions",
+        ].every((k) => a.concept?.[k]),
+        "invalid_parameters",
+      );
+      const digest = hash(a.concept);
+      s.head = s.checkpoint = put(
+        s,
+        "artifact",
+        {
+          concept: a.concept,
+          digest,
+          brief: s.brief,
+          policy: s.policy,
+          snapshot: s.snapshotId,
+          facts: routes[s.route],
+          exposed: !!s.exposed,
+        },
+        [s.intent],
+      );
+      s.stage = "planning";
+      return { checkpoint: s.head, digest };
+    }
+    if (tool === "create") {
+      guard(s.stage === "planning", "stage_locked");
+      s.stage = "creation";
+      return { head: s.head };
+    }
+    if (tool === "assess") {
+      guard(
+        typeof a.assessment === "string" &&
+          a.assessment &&
+          s.stage === "evaluation" &&
+          !s.assessment,
+        "stage_locked",
+      );
+      s.assessment = a.assessment;
+      s.stage = "reconsideration";
+      return { sealed: true };
+    }
+    if (tool === "close") {
+      guard(s.stage === "reconsideration", "stage_locked");
+      s.closed = true;
+      return { closed: true };
+    }
+    if (tool === "memory_inspect") {
+      if (s.stage === "creation" && a.pin === lamp.id) return lamp;
+      if (
+        s.stage === "creation" &&
+        s.policy !== "independent" &&
+        atlas.worlds.some((w) => w.rev === a.pin) &&
+        allowed(a.pin)
+      ) {
+        s.exposed = true;
+        return atlas.worlds.find((w) => w.rev === a.pin);
+      }
+      const r = read(s, a.pin);
+      if (s.inputs.includes(r.id)) s.exposed = true;
+      return r;
+    }
+    const unlocked =
+      s.policy !== "independent" &&
+      ["planning", "creation", "reconsideration"].includes(s.stage);
+    if (tool === "memory_search") {
+      if (!unlocked) return { candidates: [], nextCursor: null };
+      s.exposed = true;
+      const result = search(
+        atlas.worlds.filter((w) => allowed(w.rev)),
+        lamp,
+        a,
+      );
+      if (s.stage === "planning")
+        for (const c of result.candidates) delete c.asset;
+      return result;
+    }
+    if (tool === "memory_recall") {
+      guard(unlocked, "stage_locked");
+      const candidates = [];
+      const filters = { clearWidthM: 2, navigation: "walk" };
+      if (Object.entries(a.required ?? {}).some(([k, v]) => filters[k] !== v))
+        return { candidates, unmet: a.required };
+      for (const id of s.inputs) {
+        const r = read(s, id);
+        if (r.kind !== "capability") continue;
+        if (
+          Buffer.byteLength(canonical([...candidates, r])) >
+          (a.maxContextTokens ?? 1600)
+        ) {
+          guard(candidates.length, "budget_exceeded");
+          break;
+        }
+        candidates.push(r);
+        if (candidates.length >= (a.limit ?? 3)) break;
+      }
+      if (candidates.length) s.exposed = true;
+      return { candidates };
+    }
+    if (tool === "memory_apply") {
+      guard(s.checkpoint && s.stage === "creation", "stage_locked");
+      guard(a.target === s.route && a.expectedHead === s.head, "stale_target");
+      guard(
+        a.source?.id === lamp.id &&
+          a.source.rev === lamp.rev &&
+          a.source.digest === lamp.digest,
+        "pin_mismatch",
+      );
+      let assets;
+      if (a.operation === "placeAlongPath.v1") {
+        guard(
+          s.policy !== "independent" &&
+            s.inputs.includes(a.method) &&
+            read(s, a.method).kind === "capability",
+          "stage_locked",
+        );
+        s.exposed = true;
+        assets = place(s.route, a.parameters, lamp);
+      } else {
+        guard(
+          a.operation === "manual.v1" &&
+            Array.isArray(a.assets) &&
+            a.assets.length === 3 &&
+            a.assets.every(
+              (p) =>
+                p.id === lamp.id &&
+                p.rev === lamp.rev &&
+                p.digest === lamp.digest &&
+                Array.isArray(p.position) &&
+                p.position.length === 3 &&
+                [...p.position, p.yaw].every(Number.isFinite),
+            ),
+          "invalid_parameters",
+        );
+        assets = a.assets;
+      }
+      guard(!a.method || a.operation === "placeAlongPath.v1");
+      const checks = check(s.route, assets),
+        diff = { assets, checks };
+      if (a.dryRun !== false) return diff;
+      guard(!s.pending, "stale_target");
+      const candidate = put(
+        s,
+        "transformation",
+        {
+          ...diff,
+          operation: a.operation,
+          cited: a.method ?? null,
+          parameters: a.parameters ?? null,
+          target: s.route,
+          summary: a.summary ?? "Placement attempt",
+          source: a.source,
+        },
+        [s.intent, s.checkpoint, ...(a.method ? [a.method] : [])],
+      );
+      s.pending = candidate;
+      return { candidate, ...diff };
+    }
+    if (tool === "memory_evaluate") {
+      guard(s.pending === a.candidate && s.stage === "creation");
+      const { assets, checks } = read(s, a.candidate).payload;
+      let result = {
+        ...checks,
+        visual: "pending",
+        playable: "unknown",
+        environment: "WNE Engine 2.0.1 / " + process.version,
+      };
+      if (checks.pass) {
+        const { recipe, ...metrics } = await build(s.route, assets, lamp);
+        const digest = hash(recipe);
+        writeFileSync(".local/evidence/" + digest, canonical(recipe));
+        Object.assign(result, metrics, {
+          digest,
+          pass: metrics.walk.ok && metrics.walk.walking,
+        });
+      }
+      const output = result.digest
+        ? put(
+            s,
+            "artifact",
+            {
+              locator: "sha256:" + result.digest,
+              units: "m",
+              rights: "Local study; lamp CC BY 4.0",
+              credit: lamp.credit,
+              upstream: { rev: lamp.rev, digest: lamp.digest },
+            },
+            [a.candidate],
+          )
+        : null;
+      const evidence = put(s, "evidence", result, [
+        a.candidate,
+        ...(output ? [output] : []),
+      ]);
+      s.evidence = evidence;
+      delete s.pending;
+      if (result.pass) {
+        s.head = a.candidate;
+        s.stage = "evaluation";
+      } else s.failure = evidence;
+      return { evidence, ...result };
+    }
+    if (tool === "memory_remember") {
+      guard(
+        s.stage === "reconsideration" &&
+          a.evidence === s.evidence &&
+          (!a.scope || a.scope === "private"),
+        "stage_locked",
+      );
+      guard(!s.method, "stale_target");
+      const claimed = place(s.route, a.parameters, lamp);
+      guard(
+        hash(claimed) === hash(read(s, s.head).payload.assets),
+        "pin_mismatch",
+      );
+      const measured = read(s, s.evidence).payload,
+        failed = s.failure ? read(s, s.failure).payload : null;
+      const payload = {
+        observed: {
+          minimumMargin: Math.min(...measured.trace.map((p) => p.margin)),
+          walkSteps: measured.walk.steps,
+          failedChecks: failed
+            ? Object.keys(failed.tests).filter((k) => !failed.tests[k])
+            : [],
+        },
+        method: "placeAlongPath.v1",
+        parameters: a.parameters ?? null,
+        conditions:
+          "Straight level 18 × 4 m only; rebind tangent and pavement, retest footprint, support and walk. Slopes and bends unknown.",
+        tested: s.route,
+        evidence: s.evidence,
+        failure: s.failure ?? null,
+        source: lamp.sourceUrl,
+        rights: lamp.rights,
+        credit: [...lamp.authors, lamp.credit],
+        claim: {
+          assertion: a.claim ?? "Placement checks passed",
+          author: s.actor,
+          basis: "declaration",
+          verification: "reported",
+          currency: "unknown",
+          scope: s.route,
+          support: [s.evidence],
+          conflicts: [],
+        },
+      };
+      s.method = put(s, "capability", payload, [
+        s.evidence,
+        ...(s.failure ? [s.failure] : []),
+      ]);
+      return { id: s.method, verification: "reported" };
+    }
+    guard(false);
+  }
+  let busy = false;
+  async function call(t, tool, a) {
+    const began = performance.now(),
+      error = (code) => ({
+        status: "error",
+        code,
+        recovery: "Check access and reload the authorized head.",
+        snapshotId: null,
+        sequence: null,
+        data: null,
+        warnings: [],
+        usage,
+      });
+    if (busy) return error("retry");
+    busy = true;
+    db.exec("begin immediate");
+    try {
+      const s = access(t);
+      guard(a.runId === s.runId && a.branchId === s.branchId);
+      const write = ![
+          "memory_search",
+          "memory_recall",
+          "memory_inspect",
+        ].includes(tool),
+        key = a.idempotencyKey,
+        request = hash([tool, a]);
+      let reply;
+      if (write) {
+        guard(typeof key === "string" && key, "key_required");
+        const prev = all(
+          "select * from replies where token=? and key=?",
+          t,
+          key,
+        )[0];
+        if (prev) {
+          guard(request === prev.request, "key_conflict");
+          reply = JSON.parse(prev.response);
+          for (const id of [
+            ...s.inputs,
+            s.checkpoint,
+            s.pending,
+            s.evidence,
+            s.method,
+          ].filter(Boolean))
+            read(s, id, true);
+          for (const id of [
+            reply.data.candidate,
+            reply.data.evidence,
+            reply.data.checkpoint,
+            reply.data.id,
+          ].filter(Boolean))
+            read(s, id);
+        }
+      }
+      if (!reply) {
+        guard(!s.closed);
+        const data = await dispatch(t, s, tool, a);
+        save(t, s);
+        const sequence = event(t, s, tool, a, data, performance.now() - began);
+        reply = {
+          snapshotId: s.snapshotId,
+          sequence,
+          status: "ok",
+          data,
+          warnings: ["Uncontrolled local fixture"],
+          usage,
+        };
+        if (write)
+          run(
+            "insert into replies values(?,?,?,?)",
+            t,
+            key,
+            request,
+            canonical(reply),
+          );
+      }
+      db.exec("commit");
+      return reply;
+    } catch (e) {
+      db.exec("rollback");
+      return error(
+        [
+          "key_required",
+          "stale_target",
+          "invalid_parameters",
+          "pin_mismatch",
+          "key_conflict",
+          "stage_locked",
+          "budget_exceeded",
+        ].includes(e.message)
+          ? e.message
+          : "not_available",
+      );
+    } finally {
+      busy = false;
+    }
+  }
+  return {
+    start,
+    call,
+    state,
+    atlas,
+    related: (t, id) => {
+      const s = access(t);
+      read(s, id);
+      return all(
+        "select child as id from edges where parent=? union select parent from edges where child=?",
+        id,
+        id,
+      ).flatMap(({ id }) => {
+        try {
+          return [read(s, id)];
+        } catch {
+          return [];
+        }
+      });
+    },
+    revoke: (id) => run("insert or ignore into denied values(?)", id),
+    logs: (t) => {
+      access(t);
+      return all("select seq,body from events where token=?", t).map(
+        ({ seq, body }) => ({ seq, ...JSON.parse(body) }),
+      );
+    },
+    close: () => db.close(),
+  };
+}

@@ -1,0 +1,11 @@
+{
+  "name": "wne-memory",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "refresh": "node ingest.js",
+    "pilot": "node pilot.js",
+    "test": "node --test test.js",
+    "start": "node review.js"
+  }
+}
