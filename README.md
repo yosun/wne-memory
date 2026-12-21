@@ -4,7 +4,24 @@
 
 **Start here → [Results, dreams and potential](REPORT.md)** — what we built, what the experiments actually showed (including the negative results), and where this could go.
 
-WNE Memory is a research prototype: an optional memory companion for a 3D world-authoring agent. It records techniques from finished sessions, pins each one to exact revisions and player evidence, and lets a later agent search, inspect and selectively inherit them — with the host, not the agent, deciding what may be recalled. This repository holds the source and operator tools. Raw evidence, session data and the private application and recipe-kit checkouts stay outside it; see [Status and license](REPORT.md#status-and-license).
+WNE Memory is a research prototype: an optional memory companion for a 3D world-authoring agent. It records techniques from finished sessions, pins each one to exact revisions and player evidence, and lets a later agent search, inspect and selectively inherit them — with the host, not the agent, deciding what may be recalled. This repository holds the source and operator tools. Raw evidence, session data and the private application checkout stay outside it; see [Status and license](REPORT.md#status-and-license).
+
+## The World Never Ends ecosystem
+
+This repository is the main home of WNE Memory. It is one part of a larger open project:
+
+- **[WNE Memory](https://github.com/yosun/wne-memory)** — this repository. Optional, evidence-pinned memory that lets one world teach the next.
+- **[World Never Ends recipe kit · ai3d-dev/worldneverends](https://github.com/ai3d-dev/worldneverends)** — a walkable Atlas of 3D worlds rebuilt from small text recipes: schemas, examples, validation and local preview.
+- **[WNE Engine · yosun/wne-engine](https://github.com/yosun/wne-engine)** — the browser geometry worker and JavaScript API that builds indexed geometry from a data-only document. WNE Memory's player studies run on WNE Engine 2.0.1.
+- **[worldneverends.com](https://worldneverends.com/)** — explore the published worlds.
+
+## Fireworks Ultra-fast Buildathon
+
+WNE Memory is being submitted as the main project repository to the [Fireworks Ultra-fast Buildathon](https://ultra-fast-buildathon.fireworks.ai/) (December 14–20, 2026). The [public report](REPORT.md#fireworks-ultra-fast-buildathon) covers the buildathon context in full.
+
+**How Fireworks Nexus was used.** Nexus carried the model calls behind the experimental results. All 59 calls in the five-pair craft study, the 14 priced rows in X01, the 15 usage rows in The Last Train Observatory, the 12 priced calls in Still Court and the transfer-benchmark author and blind-reviewer sessions were flagged Fireworks by Nexus and identified as `accounts/fireworks/models/deepseek-v4p1-flash-1214`. Those agents authored concepts, wrote and corrected numeric mesh programs, revised lighting and materials, and served as independent blind critics. The Memory host, native WNE adapter, player renders, diagnostics, ranking and report ran locally. Costs in the report are Nexus rate estimates, not invoices.
+
+**What was built for the buildathon.** New in this repository: the SQLite Memory host, native WNE host adapter, `render_draft`, host-reviewed Clay diagnostics, intent/signal/feedback retrieval, external technique gate, transfer benchmark and operator review tools. Reused at pinned commits: the World Never Ends application checkout, the public [recipe kit](https://github.com/ai3d-dev/worldneverends) and [WNE Engine 2.0.1](https://github.com/yosun/wne-engine). Prior and third-party contributions are credited in the report.
 
 20 December 2026 — uncontrolled engineering demonstration. **Not a live agent trial or release.** No inference, account, Studio write or publication occurs on replay.
 
@@ -63,4 +80,4 @@ Homogeneous-model trials are closed; keep their evidence separate. The [external
 
 This repository is public for inspection, citation and discussion. It is **not** open-source licensed: `package.json` declares `UNLICENSED`, and no license is granted for redistribution or commercial use. Contact the owner for reuse.
 
-The World Never Ends application and recipe-kit checkouts, `.local/` runtimes, private databases, raw frames, session transcripts, receipts, private Atlas snapshots and operator reports are not included. The code expects adjacent authorized `../app` and `../kit` checkouts and its own `.local/`; it is not a distributable standalone player. See the [public report](REPORT.md) for results, limits and the open questions.
+The World Never Ends application checkout, `.local/` runtimes, private databases, raw frames, session transcripts, receipts, private Atlas snapshots and operator reports are not included. The code expects adjacent authorized `../app` and `../kit` checkouts and its own `.local/`; it is not a distributable standalone player. See the [public report](REPORT.md) for results, limits and the open questions.

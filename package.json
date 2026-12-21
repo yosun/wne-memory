@@ -7,6 +7,16 @@
     "url": "git+https://github.com/yosun/wne-memory.git"
   },
   "homepage": "https://github.com/yosun/wne-memory#readme",
+  "keywords": [
+    "world-neverends",
+    "generative-3d",
+    "agent-memory",
+    "procedural-geometry",
+    "provenance",
+    "fireworks",
+    "nexus",
+    "buildathon"
+  ],
   "type": "module",
   "private": true,
   "scripts": {

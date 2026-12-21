@@ -4,6 +4,8 @@
 
 20 December 2026 · Public summary of a private research prototype. The experiments ran locally on one Apple Silicon Mac against pinned WNE builds. Raw frames, session transcripts, databases and receipts stay private; this report and the source in this repository are public. **The source is visible for inspection, not open-source licensed** — see [Status and license](#status-and-license).
 
+**Part of the World Never Ends ecosystem:** this is the main repository for WNE Memory. The [World Never Ends recipe kit](https://github.com/ai3d-dev/worldneverends) holds the walkable Atlas, schemas, examples and validation; [WNE Engine](https://github.com/yosun/wne-engine) is the browser geometry worker and JavaScript API underneath the player. Explore published worlds at [worldneverends.com](https://worldneverends.com/).
+
 ## The short version
 
 WNE Memory is an optional memory companion for a 3D world-authoring agent. It records techniques from finished sessions, pins each one to exact revisions and player evidence, and lets a later agent search, inspect and selectively inherit them. The host — not the agent — decides what may be recalled, and a creator commits an independent concept before anything is delivered.
@@ -11,6 +13,16 @@ WNE Memory is an optional memory companion for a 3D world-authoring agent. It re
 We built it, then tried to break it. Across nine studies, **delivery, citation and adaptation happened**. A floor-edge repair was reused in a snowbound railway and a hillside festival; a staged lighting correction was cited and applied; a roof-truss and a glazing technique were retrieved and preferred by both blind judges in a two-task pilot; a reviewer's Clay prediction was recorded, tested, **refuted by the player**, and carried forward as a counterexample.
 
 We also learned what is not yet true. We have **not** shown that memory reliably makes worlds better-looking, cheaper or faster. In the corrected matched pair the AI critics disagreed; memory used more inference in most measured comparisons; and the largest early study produced zero custom mesh programs because the harness never properly offered them. Those negative results changed the product more than the wins did. The current code is the native-hosted version that fixes those harness failures. The clean, adequately powered test is still ahead.
+
+## Fireworks Ultra-fast Buildathon
+
+WNE Memory is being submitted as the main project repository to the [Fireworks Ultra-fast Buildathon](https://ultra-fast-buildathon.fireworks.ai/) (December 14–20, 2026).
+
+**How Fireworks Nexus was used.** Nexus carried the model calls behind the results in this report. In the five-pair craft study, all 59 calls including preflight were priced and flagged Fireworks by Nexus CLI 0.12.10 on `accounts/fireworks/models/deepseek-v4p1-flash-1214`. X01 added 14 priced rows and The Last Train Observatory added 15 usage rows, all on the same Fireworks model; Still Court added 12 priced Fireworks calls; the fair-to-baths transfer trials used Fireworks DeepSeek author pairs and blind reviewers. Those calls authored concepts, wrote and corrected numeric mesh programs, revised lighting and materials, and served as independent blind critics. The Memory host, native WNE adapter, player renders, diagnostics, ranking and this report ran locally. Costs are Nexus rate estimates, not provider invoices. The partial routing check in `proof.js` recorded `nexus/auto` and is not used as billing proof; the figures in this report come from the priced study rows.
+
+**What was built for the buildathon.** New in this repository: the SQLite Memory host, native WNE host adapter, `render_draft`, host-reviewed Clay diagnostics, intent/signal/feedback retrieval, external technique gate, the 12-case transfer benchmark and operator review tools. Reused at pinned commits: the World Never Ends application checkout, the public [recipe kit](https://github.com/ai3d-dev/worldneverends) and [WNE Engine 2.0.1](https://github.com/yosun/wne-engine).
+
+**Prior work and credits.** The Ferry Building streetlight study is by Yosun Chang, *Ferry Building study with OpenAI Codex*, CC BY 4.0; its architectural role is credited to GPT-6.3 Astra. The Glass Tide was a collaboration between a Fireworks DeepSeek concept author and OpenAI Codex. The public recipe kit and WNE Engine predate this repository and are pinned in the setup scripts. No uncredited third-party assets, code or datasets are included. Raw evidence, private prompts, session data and billing details stay out of the public repository.
 
 ## What we built
 
@@ -196,11 +208,19 @@ Authorized live generation and billing reconciliation; a cleared review package;
 
 - **Status:** research preview and uncontrolled engineering demonstration, not a live agent trial or production release. The Meridian Quay replay and all studies above are historical; the current code is the native-hosted continuation.
 - **Source availability:** this repository is public so the work can be inspected, cited and discussed. It is **not** open-source licensed: `package.json` declares `UNLICENSED`, and no license is granted for redistribution or commercial use. Contact the owner for reuse.
-- **What is not here:** the World Never Ends application and recipe kit checkouts, `.local/` runtimes, private databases, raw frames, session transcripts, receipts, private Atlas snapshots and operator reports. The code expects adjacent authorized `../app` and `../kit` checkouts and its own `.local/`; it is not a distributable standalone player.
+- **What is not here:** the World Never Ends application checkout and pinned local kit checkout, `.local/` runtimes, private databases, raw frames, session transcripts, receipts, private Atlas snapshots and operator reports. The code expects adjacent authorized `../app` and `../kit` checkouts and its own `.local/`; it is not a distributable standalone player.
 - **Reuse and attribution:** the Ferry Building streetlight study is by Yosun Chang, *Ferry Building study with OpenAI Codex*, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Other cited worlds, assets and model contributions retain their own attribution and terms. A public visit is not permission to reuse.
 - **Engineering checks on 20 December 2026:** `npm test` — 11 passed, 1 expected skip; `npm run test:native` — 6 passed, 1 expected skip; `WNE_RENDER_TEST=1 npm run test:native` — 7 passed, including a real Chromium player render. These check the code, not the scientific claims above.
 
-## Further reading in this repository
+## Further reading
+
+**World Never Ends ecosystem**
+
+- [World Never Ends recipe kit · ai3d-dev/worldneverends](https://github.com/ai3d-dev/worldneverends) — build a place from a small text recipe; the public Atlas, schemas, examples and validation.
+- [WNE Engine · yosun/wne-engine](https://github.com/yosun/wne-engine) — the browser geometry worker and JavaScript API used by the player.
+- [worldneverends.com](https://worldneverends.com/) — explore the published worlds.
+
+**In this repository**
 
 - [README](README.md) — setup, local review and the Meridian Quay replay.
 - [BASELINE](BASELINE.md) — paired WNE creation and review standard.
@@ -208,4 +228,3 @@ Authorized live generation and billing reconciliation; a cleared review package;
 - [EXTERNAL](EXTERNAL.md) — rights-gated external technique intake.
 - [Native host and rendering guide](native/README.md) — author tools, `render_draft`, diagnostics and optional Memory.
 - [Craft review controls](craft/README.md) — realism controls, operator dashboards and the X01 source review.
-- [WNE Engine 2](https://github.com/yosun/wne-engine) — the browser geometry worker used by the player.
