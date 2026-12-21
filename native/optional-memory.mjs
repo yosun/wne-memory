@@ -6,7 +6,7 @@ import { authorityFromFile } from "../external.js";
 const record = {
   name: "memory_remember",
   description:
-    "Record a private, reported technique against a verified native draft and pinned player evidence. Does not save, change or approve the world.",
+    "Record a private technique. Ordinary notes remain reported. A host-reviewed diagnostic must match the pinned procedure and evidence. Outcomes come only from the host.",
   inputSchema: {
     type: "object",
     properties: Object.fromEntries(
@@ -44,7 +44,9 @@ export function connect({
   if (!s) throw Error("Unknown host-bound Memory session");
   const exposed = definitions
     .filter((t) =>
-      ["memory_search", "memory_inspect", "memory_recall"].includes(t.name),
+      ["memory_search", "memory_inspect", "memory_recall", "memory_feedback"].includes(
+        t.name,
+      ),
     )
     .map((t) => ({
       ...t,
@@ -65,7 +67,9 @@ export function connect({
       if (!exposed.some((t) => t.name === name)) throw Error("Unavailable");
       let request = { ...args, runId: s.runId, branchId: s.branchId };
       if (name === "memory_remember") {
-        const evidence = await resolveEvidence(args.digest);
+        if (Object.keys(args).some(k => !Object.hasOwn(record.inputSchema.properties, k)))
+          throw Error("Unexpected memory note fields");
+        const evidence = await resolveEvidence(args.digest, args.evidence);
         if (
           !evidence ||
           hash(evidence) !== args.evidence ||

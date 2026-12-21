@@ -10,6 +10,8 @@ Applies to private WNE Memory comparisons. Do not replace the application’s cu
 
 ## Evidence gates
 
+For a private [native stage](native/README.md), use `render_draft` in both groups or run `npm run render -- STAGE --id ID --digest DIGEST` with the study and views below. Here `--before` accepts a digest from the same draft. The adapter uses the pinned WNE refinement code and keeps the labeled reports and blind images separate.
+
 - Pin the first playable draft. Check spawn and destination, two aligned inspection views with a shared detail target, teleports, turns, a successful walk and a deliberate barrier. Use the platform preflight and route checks. Inspect finished and Clay details. Recheck after every geometry change. Use the reference workflow, fixed Home and requested Beyond only when appropriate.
 - Fresh cinematographer: the brief and four actual pinned views. Name one visible strength and issue per view. If the initial draft is identical, share that one neutral review byte-for-byte; otherwise keep review sessions separate. Do not share sibling changes.
 - Global: run `tools/refine.mjs` with `--study lighting`. Compare saved look and both actual direction trials, without changing geometry. Use the complete chosen lighting record. Respect intentionally fixed light.

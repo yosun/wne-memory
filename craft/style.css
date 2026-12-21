@@ -313,3 +313,86 @@ button:focus-visible {
     font-size: 14px;
   }
 }
+.cross .xphoto {
+  aspect-ratio: 1.75;
+  background: #080f0e;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cross .xphoto a {
+  display: contents;
+}
+.cross .xphoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+  cursor: zoom-in;
+}
+.cross .shots button[aria-pressed="true"] {
+  color: var(--base);
+  background: var(--mint);
+}
+.cross .xstudy {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+  margin: 26px 0;
+}
+.cross .xnote {
+  min-height: 3em;
+}
+.cross .xbar {
+  display: grid;
+  grid-template-columns: 95px 1fr 66px;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.cross .xbar div {
+  background: var(--line);
+}
+.cross .xbar b {
+  display: block;
+  height: 4px;
+  min-width: 2px;
+  background: var(--mint);
+}
+.cross pre {
+  max-height: 340px;
+  overflow: auto;
+}
+.cross small {
+  overflow-wrap: anywhere;
+}
+.xframes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 8px 0 18px;
+}
+.xframes a {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.xframes img {
+  width: 100%;
+  display: block;
+  aspect-ratio: 2;
+}
+.xframes small {
+  display: block;
+  margin-bottom: 7px;
+}
+.xframes article:last-child small {
+  color: var(--mint);
+}
+@media (max-width: 760px) {
+  .xframes {
+    grid-template-columns: 1fr;
+  }
+}

@@ -32,12 +32,13 @@ test("opaque save and edit round-trip the real Nexus sculpture; control has iden
     (await c.rpc({ jsonrpc: "2.0", method: "tools/list", id: 1 })).result.tools;
   const native = await list(h),
     augmented = await list(extended);
-  assert.equal(native.length, 17);
+  assert.equal(native.length, 18);
+  assert.ok(native.some((tool) => tool.name === "render_draft"));
   assert.deepEqual(
     augmented.filter((t) => !t.name.startsWith("memory_")),
     native,
   );
-  assert.equal(augmented.length, 20);
+  assert.equal(augmented.length, 22);
   await assert.rejects(extended.call("memory_recall", {}), /stage_locked/);
   const dir = new URL("../.local/native/smoke/", import.meta.url),
     { digest, detailPlan } = JSON.parse(
@@ -175,6 +176,53 @@ test("optional private notes bind evidence and never mutate a WNE draft", async 
   assert.equal(saved.structuredContent.data.verification, "reported");
   assert.deepEqual(await send(), saved);
   assert.equal((await h.call("my_drafts")).drafts.length, 0);
+  assert.equal((await send()).isError, false);
+
+  // Sealing a native-note session makes its capability selectively
+  // inheritable. This is the missing bridge from render_draft to a new author.
+  await m.call(token, "close", {
+    ...args,
+    idempotencyKey: "close",
+  });
+  const nextToken = m.start({
+    ...args,
+    actor: "author",
+    branchId: "two",
+    policy: "staged",
+    route: "court",
+    brief: "Private note",
+    inputs: [saved.structuredContent.data.id],
+  });
+  const next = {
+    expectedHead: "base",
+    concept: {
+      layout: "A",
+      focus: "B",
+      approach: "C",
+      materials: "D",
+      lighting: "E",
+      protected: ["walk"],
+      questions: [],
+    },
+    idempotencyKey: "next-commit",
+  };
+  const nextArgs = { ...args, branchId: "two" };
+  await m.call(nextToken, "commit", { ...nextArgs, ...next });
+  await m.call(nextToken, "create", {
+    ...nextArgs,
+    idempotencyKey: "next-create",
+  });
+  const recalled = await m.call(nextToken, "memory_recall", {
+    ...nextArgs,
+    intent: "Check origin",
+  });
+  assert.equal(recalled.data.candidates[0].id, saved.structuredContent.data.id);
+
+  // Revoking the pinned draft digest cuts off the dependent capability.
   m.revoke(digest);
   assert.equal((await send()).isError, true);
+  assert.equal(
+    (await m.call(nextToken, "memory_recall", { ...nextArgs })).code,
+    "not_available",
+  );
 });

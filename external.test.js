@@ -164,3 +164,33 @@ test("external import is private, selective, idempotent, gated and revocable", a
   assert.throws(() => h.importExternal(x));
   h.close();
 });
+
+import { existsSync, readFileSync } from "node:fs";
+import { inspectX01, crossReview } from "./craft/cross.mjs";
+test(
+  "private X01 review verifies image and recipe pins and rejects altered evidence",
+  { skip: !existsSync(".local/inheritance/candidate.json") },
+  () => {
+    const read = (f) => JSON.parse(readFileSync(".local/" + f));
+    const revision = read("craft/audit.json").agents["5C"].revisions[2];
+    const record = crossReview("", revision);
+    for (const view of [...record.source, ...record.target])
+      assert(crossReview(view, revision).length > 0);
+    assert.throws(() => crossReview("../recipe", revision));
+    const packet = read("inheritance/candidate.json"),
+      atlas = read("atlas.json"),
+      recipe = read("craft/5C/v3.recipe");
+    const check = () => inspectX01(packet, atlas, recipe, revision);
+    assert(check().sections.length > 0);
+    assert.throws(() =>
+      inspectX01(packet, { ...atlas, worlds: [] }, recipe, revision),
+    );
+    assert.throws(() =>
+      inspectX01(packet, atlas, { ...recipe, title: "different" }, revision),
+    );
+    packet.proposal.technique.name += " altered";
+    assert.throws(check);
+    revision.frames.Contact.sha256 = "0".repeat(64);
+    assert.throws(() => crossReview("Contact", revision));
+  },
+);

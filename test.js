@@ -180,7 +180,7 @@ test("atomic checkpoint, stale head, isolation, derived denial and replay", asyn
   assert.equal((await send("commit", commit)).code, "not_available");
   h.close();
 });
-test("MCP stdio publishes six tools, no host controls", () => {
+test("MCP stdio publishes seven tools, no host controls", () => {
   const h = host(),
     token = h.start({ ...config, policy: "immediate" });
   h.close();
@@ -204,7 +204,7 @@ test("MCP stdio publishes six tools, no host controls", () => {
   });
   assert.equal(p.status, 0, p.stderr);
   const [list, search] = p.stdout.trim().split("\n").map(JSON.parse);
-  assert.equal(list.result.tools.length, 6);
+  assert.equal(list.result.tools.length, 7);
   assert.equal(
     search.result.structuredContent.data.candidates[0].asset.id,
     lamp.id,
@@ -281,5 +281,65 @@ test("court refinements fork one unexposed checkpoint with the correct task fact
       minLengthM: 10,
     });
   }
+  h.close();
+});
+
+test("recall ranks inherited capabilities by intent and WNE diagnostics", async () => {
+  const h = host(":memory:", { live: true });
+  const cfg = { ...config, route: "street" };
+  const seal = async (branch, technique) => {
+    const arm = session(h, { ...cfg, branchId: branch });
+    await arm.send("commit", commit);
+    await arm.send("create");
+    return h.recordLive(
+      arm.t,
+      [
+        {
+          generator: branch,
+          usage: null,
+          recipe: hash(branch),
+          tests: { pass: true, summary: { diagnostic: branch } },
+        },
+      ],
+      { technique },
+    );
+  };
+  const palm = await seal("palm", {
+    name: "Palm crown",
+    procedure:
+      "Curve each frond around a shared axis and leave irregular windows of air.",
+    conditions: "Potted indoor planting.",
+  });
+  const roof = await seal("roof", {
+    name: "Roof truss economy",
+    procedure:
+      "Keep the arch silhouette and lower chord high while reducing repeated rivets.",
+    conditions: "Repeated architectural truss members.",
+  });
+  const next = session(h, { ...cfg, branchId: "next", inputs: [palm, roof] });
+  await next.send("commit", commit);
+  await next.send("create");
+  const byIntent = await next.send("memory_recall", {
+    intent: "Build one lightweight roof truss and reduce repeated rivet cost",
+  });
+  assert.equal(byIntent.data.candidates[0].id, roof);
+  const bySignal = await next.send("memory_recall", {
+    intent: "Reduce the geometry cost",
+    signals: [
+      "Compare repeated triangle share with peak opaque coverage for repeated members.",
+    ],
+  });
+  assert.equal(bySignal.data.candidates[0].id, roof);
+  await next.send("memory_feedback", {
+    capability: roof,
+    outcome: "helpful",
+    notes: "Visible arch improved with fewer repeated details.",
+  });
+  await next.send("memory_feedback", {
+    capability: palm,
+    outcome: "unhelpful",
+  });
+  const byHistory = await next.send("memory_recall");
+  assert.equal(byHistory.data.candidates[0].id, roof);
   h.close();
 });

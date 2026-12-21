@@ -2,6 +2,10 @@
 
 20 December 2026 — private, uncontrolled engineering demonstration. **Not a live agent trial or release.** No inference, account, Studio write or publication occurs on replay.
 
+## New experiments
+
+Use the [private native WNE host and rendering guide](native/README.md). Both groups can author custom geometry, apply physical materials, test lighting and inspect matched player frames. Memory is an optional set of tools. The Meridian Quay instructions below reproduce the historical study.
+
 ## Local review
 
 From this directory use Node 24 (tested 24.4.1), Git, curl and Chrome. Requires adjacent authorized `../app` and `../kit` checkouts, the app's installed dependencies and its pinned Git object. Keep `.local/` private. This is not a distributable standalone player.
@@ -48,7 +52,3 @@ For the ten-session experiment, see the [review controls and expanded realism in
 ## Cross-model intake
 
 Homogeneous-model trials are closed; keep their evidence separate. The [external technique gate](EXTERNAL.md) stages an Atlas revision or external WNE contribution for operator review. No source is preapproved. The private proposal and demonstration live under `.local/inheritance/`; no generation command is part of this intake.
-
-## Native authoring
-
-Use the [native WNE adapter](native/README.md) for new work, not the historical experiment envelopes. Memory can be connected as an additional capability and has no control of the draft head. Private studio content remains under `.local/`.

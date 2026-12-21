@@ -1,3 +1,4 @@
+import { crossReview } from "./cross.mjs";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import { randomInt } from "node:crypto";
@@ -68,6 +69,12 @@ for (const port of [4335, 4336]) {
         );
       if (p === "/style.css") return send("text/css", ui("style.css"));
       const report = json("audit.json");
+      if (!blind && req.method === "GET" && p.startsWith("/x01/")) {
+        if (p === "/x01/ui.js") return send("text/javascript", ui("cross.js"));
+        const view = p.slice(5),
+          result = crossReview(view, report.agents["5C"].revisions[2]);
+        return view ? send("image/jpeg", result) : data(result);
+      }
       if (p === "/data") {
         if (blind)
           return data({

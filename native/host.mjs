@@ -4,6 +4,7 @@ import { serialStore } from "../.local/native/platform/server/storage.mjs";
 import { validate } from "../.local/native/platform/validate.mjs";
 import { reviewed } from "../.local/native/platform/engine/reviewed.js";
 import { unpackDraftCall } from "../.local/native/platform/server/draft-transport.mjs";
+import { draftRenderer, renderFailure, renderTool } from "./render.mjs";
 import {
   readFileSync as read,
   writeFileSync as write,
@@ -11,6 +12,7 @@ import {
   renameSync,
   appendFileSync,
   existsSync,
+  lstatSync,
 } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -39,8 +41,15 @@ const docTool = {
 };
 const error = (text) => ({ isError: true, content: [{ type: "text", text }] });
 export function nativeHost(stage, { catalogEnabled = true, memory } = {}) {
-  if (!/^[a-zA-Z0-9_-]{1,48}$/.test(stage)) throw Error("Bad stage");
+  if (
+    typeof stage !== "string" ||
+    !/^[a-zA-Z0-9_-]{1,48}$/.test(stage) ||
+    ["platform", "kit"].includes(stage.toLowerCase())
+  )
+    throw Error("Bad stage");
   const dir = root + stage + "/";
+  if (existsSync(dir) && lstatSync(root + stage).isSymbolicLink())
+    throw Error("A stage must have its own local directory.");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = dir + "store.json";
   const load = () => (existsSync(file) ? json(file) : {});
@@ -82,6 +91,9 @@ export function nativeHost(stage, { catalogEnabled = true, memory } = {}) {
     return cache.get(item.rev);
   };
   const key = randomBytes(24).toString("hex");
+  // The most recent completed player render supplies retrieval context. It
+  // never changes the recipe or bypasses Memory's authorized input pins.
+  let diagnosticSignals = [];
   const api = createAPI({
     store: serialStore(load, save),
     staging: true,
@@ -97,6 +109,18 @@ export function nativeHost(stage, { catalogEnabled = true, memory } = {}) {
     if (!v) throw Error("Revision unavailable");
     return { recipe: v.recipe, head: d.head, digest: digest ?? d.head };
   }
+  const render = draftRenderer({
+    draft,
+    async authorize(args) {
+      const response = await rpc({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "read_draft", arguments: args },
+      });
+      return response.result?.structuredContent;
+    },
+  });
   async function rpc(body) {
     const { method, params = {}, id } = body;
     let decoded;
@@ -105,8 +129,31 @@ export function nativeHost(stage, { catalogEnabled = true, memory } = {}) {
     if (method === "tools/call") {
       const { name } = params;
       let a = params.arguments ?? {};
-      if (memory?.definitions.some((t) => t.name === name))
+      if (name === renderTool.name) {
+        try {
+          const rendered = await render(a);
+          diagnosticSignals = [
+            ...(rendered.structuredContent?.capture?.probes?.after?.signals ??
+              []),
+            ...(rendered.structuredContent?.authoring?.findings ?? []),
+            ...(rendered.structuredContent?.capture?.changed ?? []),
+          ]
+            .filter((v) => typeof v === "string" && v.length <= 500)
+            .slice(0, 24);
+          return result(rendered);
+        } catch (e) {
+          return result(error(renderFailure(e)));
+        }
+      }
+      if (memory?.definitions.some((t) => t.name === name)) {
+        if (
+          name === "memory_recall" &&
+          a.signals === undefined &&
+          diagnosticSignals.length
+        )
+          a = { ...a, signals: diagnosticSignals };
         return result(await memory.call(name, a));
+      }
       if (["save_draft", "edit_draft"].includes(name)) {
         try {
           a = (await unpackDraftCall(name, a)).args;
@@ -141,7 +188,14 @@ export function nativeHost(stage, { catalogEnabled = true, memory } = {}) {
     );
     const msg = await response.json();
     if (method === "tools/list")
-      msg.result.tools.push(docTool, ...(memory?.definitions ?? []));
+      msg.result.tools.push(
+        docTool,
+        renderTool,
+        ...(memory?.definitions ?? []),
+      );
+    if (method === "initialize" && msg.result)
+      msg.result.instructions +=
+        " In this private experiment, call render_draft with the saved id and digest for actual player frames and creator_guide.craft.refinement studies. Use the same review process with or without Memory. No public submission or link sharing.";
     if (method === "tools/call") {
       const data = msg.result?.structuredContent;
       appendFileSync(
@@ -195,6 +249,11 @@ export function nativeHost(stage, { catalogEnabled = true, memory } = {}) {
       });
       if (r.error || r.result?.isError)
         throw Error(r.error?.message ?? r.result.content[0].text);
+      if (name === renderTool.name)
+        return {
+          ...r.result.structuredContent,
+          frames: r.result.content.slice(1),
+        };
       return r.result.structuredContent ?? r.result.content[0].text;
     },
   };

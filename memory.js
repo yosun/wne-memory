@@ -1,3 +1,4 @@
+import { diagnosticSummary } from "./native/diagnostic.mjs";
 import { approvedExternal, currentAtlas } from "./external.js";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
@@ -14,6 +15,7 @@ export const tools = [
   "apply",
   "evaluate",
   "remember",
+  "feedback",
 ].map((t) => "memory_" + t);
 const guard = (ok, code = "not_available") => {
   if (!ok) throw Error(code);
@@ -27,6 +29,88 @@ const usage = {
   input: null,
   output: null,
 };
+const STOP_WORDS = new Set(
+  `a all an and are as at be both by can do for from has in into is it its of on or
+   should that the their them then there these this to under use with without you your`
+    .split(/\s+/),
+);
+const stem = (word) => {
+  if (word.length > 4 && word.endsWith("ies")) return word.slice(0, -3) + "y";
+  if (word.length > 3 && word.endsWith("sses")) return word.slice(0, -2);
+  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss"))
+    return word.slice(0, -1);
+  if (word.length > 4 && word.endsWith("ing")) return word.slice(0, -3);
+  if (word.length > 4 && word.endsWith("ed")) return word.slice(0, -2);
+  return word;
+};
+const terms = (text) => {
+  const words = String(text)
+    .toLowerCase()
+    .match(/[a-z0-9]+(?:['-][a-z0-9]+)*/g);
+  return new Set(
+    (words ?? [])
+      .filter((word) => word.length > 2 && !STOP_WORDS.has(word))
+      .map(stem),
+  );
+};
+const readable = (value, seen = new Set()) => {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object" || seen.has(value)) return "";
+  seen.add(value);
+  return Object.values(value)
+    .map((item) => readable(item, seen))
+    .filter(Boolean)
+    .join(" ");
+};
+/** Stable lexical retrieval over already-authorized capabilities only. */
+export function rankCapabilities(
+  capabilities,
+  intent = "",
+  signals = [],
+  stats = new Map(),
+) {
+  if (!capabilities.length) return [];
+  const documents = capabilities.map((record) => terms(readable(record.payload)));
+  const documentTerms = documents.map((found) => new Set(found));
+  const intentTerms = terms(intent);
+  const signalTerms = terms(signals.join(" "));
+  if (!intentTerms.size && !signalTerms.size)
+    return capabilities
+      .map((record, index) => ({
+        index,
+        score: stats.get(record.id)?.successRate ?? 0,
+      }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map(({ index }) => index);
+  const frequency = new Map();
+  for (const term of new Set([...intentTerms, ...signalTerms])) {
+    const matches = documentTerms.filter((found) => found.has(term)).length;
+    if (matches) frequency.set(term, matches);
+  }
+  const score = (found) =>
+    [...intentTerms]
+      .filter((term) => found.has(term) && frequency.has(term))
+      .reduce(
+        (sum, term) =>
+          sum + Math.log(1 + capabilities.length / frequency.get(term)),
+        0,
+      ) +
+    [...signalTerms]
+      .filter((term) => found.has(term) && frequency.has(term))
+      .reduce(
+        (sum, term) =>
+          sum +
+          (0.5 * Math.log(1 + capabilities.length / frequency.get(term))),
+        0,
+      );
+  return capabilities
+    .map((record, index) => {
+      const performance = stats.get(record.id)?.successRate ?? 0.5;
+      return { index, score: score(documentTerms[index]) * (0.5 + performance) };
+    })
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(({ index }) => index);
+}
 export function host(
   path = ".local/memory.db",
   { live = false, externalAuthority } = {},
@@ -166,7 +250,10 @@ export function host(
     parent,
   ) {
     guard(
-      ["independent", "staged", "immediate"].includes(policy) &&
+      [runId, branchId, actor].every(
+        (v) => typeof v === "string" && v.trim() && v.length <= 256,
+      ) &&
+        ["independent", "staged", "immediate"].includes(policy) &&
         (live
           ? ["street", "court"].includes(route)
           : Object.hasOwn(routes, route)),
@@ -182,11 +269,25 @@ export function host(
     }
     for (const id of inputs) {
       if (imported.includes(id)) continue;
+      // Native notes are stored in the source session's nativeMethods list.
+      // They become selectable only after that authoring session is closed.
       const producer = all(
-        "select state from sessions where json_extract(state,'$.method')=?",
+        `select state from sessions
+         where json_extract(state,'$.method')=?
+            or exists (
+              select 1 from json_each(
+                coalesce(json_extract(state,'$.nativeMethods'), '[]')
+              )
+              where value = ?
+            )`,
+        id,
         id,
       );
       guard(producer.some((r) => JSON.parse(r.state).closed));
+      if (get(id)?.payload.diagnostic) {
+        guard(live && policy !== "immediate");
+        read({}, id, true);
+      }
     }
     const token = randomUUID(),
       key = randomUUID(),
@@ -312,6 +413,10 @@ export function host(
             s.policy !== "independent" &&
             ["planning", "creation", "reconsideration"].includes(s.stage))),
     );
+    if (r.kind === "evidence" && r.payload.diagnostic?.kind === "clay.v1") {
+      const { finished, clay } = r.payload.diagnostic;
+      guard(allowed(hash(r.payload)) && allowed(finished) && allowed(clay));
+    }
     if (r.kind === "artifact" && r.payload.digest)
       guard(allowed(r.payload.digest));
     if (r.kind === "artifact" && r.payload.reviewDigest) {
@@ -352,6 +457,29 @@ export function host(
     );
     return s;
   }
+  /** Aggregate only feedback attached to capabilities this session may read. */
+  const feedbackStats = () => {
+    const stats = new Map();
+    for (const { id, body } of all("select id,body from records where kind='feedback'")) {
+      if (!allowed(id)) continue;
+      const record = JSON.parse(body);
+      const capability = record.deps?.[0];
+      if (!capability) continue;
+      const entry = stats.get(capability) ?? {
+        helpful: 0,
+        unhelpful: 0,
+        failed: 0,
+        redundant: 0,
+      };
+      if (Object.hasOwn(entry, record.payload?.outcome)) entry[record.payload.outcome]++;
+      const useful = entry.helpful;
+      const poor = entry.unhelpful + entry.failed;
+      entry.successRate = useful + poor ? useful / (useful + poor) : 0.5;
+      entry.total = useful + poor + entry.redundant;
+      stats.set(capability, entry);
+    }
+    return stats;
+  };
   const event = (t, s, tool, args, data, ms) => {
     const e = {
       runId: s.runId,
@@ -430,7 +558,12 @@ export function host(
       return { sealed: true };
     }
     if (tool === "close") {
-      guard(s.stage === "reconsideration", "stage_locked");
+      // A native note is already evidence-pinned, so its dedicated authoring
+      // session can be sealed without passing through the quay assessment.
+      guard(
+        s.stage === "reconsideration" || s.nativeMethods?.length,
+        "stage_locked",
+      );
       s.closed = true;
       return { closed: true };
     }
@@ -481,13 +614,29 @@ export function host(
           Array.isArray(a.pins) && a.pins.every((x) => typeof x === "string"),
           "invalid_parameters",
         );
+      const available = [];
       for (const id of s.inputs) {
         if (a.pins && !a.pins.includes(id)) continue;
         const r = read(s, id);
-        if (r.kind !== "capability") continue;
+        if (r.kind === "capability") available.push(r);
+      }
+      // A diagnostic must fit as one unit with its result and evidence pins.
+      const defaultBudget = available.some((r) => r.payload.diagnostic)
+        ? 6400
+        : 1600;
+      // Explicit pins can narrow the set, while intent and recent WNE signals
+      // choose the delivery order. With no query, source order is stable.
+      const stats = feedbackStats();
+      for (const index of rankCapabilities(
+        available,
+        a.intent,
+        a.signals,
+        stats,
+      )) {
+        const r = available[index];
         if (
           Buffer.byteLength(canonical([...candidates, r])) >
-          (a.maxContextTokens ?? 1600)
+          (a.maxContextTokens ?? defaultBudget)
         ) {
           guard(candidates.length, "budget_exceeded");
           break;
@@ -496,7 +645,26 @@ export function host(
         if (candidates.length >= (a.limit ?? 3)) break;
       }
       if (candidates.length) s.exposed = true;
-      return { candidates };
+      // A plan makes overlap visible to the caller without pretending that
+      // keyword overlap proves semantic redundancy.
+      const annotated = a.plan
+        ? candidates.map((record) => {
+            const found = terms(readable(record.payload));
+            const planned = terms(a.plan);
+            const overlap = [...found].filter((term) => planned.has(term)).length;
+            const novelty = found.size - overlap;
+            return {
+              ...record,
+              retrieval: {
+                overlapPct: found.size ? Math.round((100 * overlap) / found.size) : 0,
+                noveltyPct: found.size ? Math.round((100 * novelty) / found.size) : 0,
+                mostlyPlanned: found.size > 5 && novelty / found.size < 0.35,
+                performance: stats.get(record.id) ?? null,
+              },
+            };
+          })
+        : candidates;
+      return { candidates: annotated };
     }
     if (tool === "memory_apply") {
       guard(!s.externalOnly);
@@ -602,6 +770,39 @@ export function host(
       } else s.failure = evidence;
       return { evidence, ...result };
     }
+    if (tool === "memory_feedback") {
+      guard(unlocked, "stage_locked");
+      guard(
+        s.inputs.includes(a.capability) &&
+          read(s, a.capability).kind === "capability",
+        "not_available",
+      );
+      guard(
+        ["helpful", "unhelpful", "failed", "redundant"].includes(a.outcome),
+        "invalid_parameters",
+      );
+      guard(
+        a.notes === undefined ||
+          (typeof a.notes === "string" && a.notes.length <= 1800),
+        "invalid_parameters",
+      );
+      const evidence = a.evidence
+        ? read(s, a.evidence)
+        : null;
+      guard(!a.evidence || ["evidence", "artifact"].includes(evidence.kind));
+      const id = put(
+        s,
+        "feedback",
+        {
+          capability: a.capability,
+          outcome: a.outcome,
+          notes: a.notes ?? null,
+          evidence: a.evidence ?? null,
+        },
+        [a.capability, s.checkpoint, ...(a.evidence ? [a.evidence] : [])],
+      );
+      return { id, outcome: a.outcome };
+    }
     // Operator-bound sidecar. The evidence resolver, never the model, supplies
     // the pinned readback and player observations. No write to WNE occurs here.
     if (tool === "remember_native") {
@@ -621,6 +822,27 @@ export function host(
         ),
         "invalid_parameters",
       );
+      guard(
+        a.signals === undefined ||
+          (Array.isArray(a.signals) &&
+            a.signals.length <= 24 &&
+            a.signals.every(
+              (v) => typeof v === "string" && v.length <= 500,
+            )),
+        "invalid_parameters",
+      );
+      const diagnostic = Object.hasOwn(a.measurement, "diagnostic")
+        ? diagnosticSummary(a.measurement, a)
+        : null;
+      if (diagnostic) {
+        guard(
+          allowed(a.digest) &&
+            allowed(a.evidence) &&
+            allowed(diagnostic.frames.finished) &&
+            allowed(diagnostic.frames.clay),
+        );
+      }
+      const verification = diagnostic ? "host-reviewed" : "reported";
       const subject = put(
         s,
         "artifact",
@@ -637,15 +859,23 @@ export function host(
             procedure: a.procedure,
             conditions: a.conditions,
           },
+          diagnostics: a.signals ?? [],
           evidence: proof,
-          verification: "reported",
-          scope:
-            "One private native revision. Not approved for sharing or confirmed transfer.",
+          verification,
+          ...(diagnostic && { diagnostic, evidenceDigest: a.evidence }),
+          scope: diagnostic
+            ? "Operator observation on one private revision. Retest before applying."
+            : "One private native revision. Not approved for sharing or confirmed transfer.",
         },
         [proof],
       );
       (s.nativeMethods ??= []).push(id);
-      return { id, evidence: proof, verification: "reported" };
+      return {
+        id,
+        evidence: proof,
+        verification,
+        ...(diagnostic && { outcome: diagnostic.outcome }),
+      };
     }
     if (tool === "memory_remember") {
       guard(

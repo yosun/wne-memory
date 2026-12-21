@@ -1,5 +1,5 @@
 // Select WNE's existing synchronous compile path on this Metal driver. Do not intercept getError or change any shaders.
-const { chromium } = require("../.local/node_modules/playwright");
+const { chromium } = require("../.local/native/platform/node_modules/playwright");
 const launch = chromium.launch.bind(chromium);
 chromium.launch = async (opts) => {
   const b = await launch(opts),

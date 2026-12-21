@@ -45,7 +45,11 @@ const nav = $("#nav");
 const query = new URLSearchParams(location.search);
 if (ready(+query.get("pair"))) gen = Number(query.get("pair"));
 if (!blind) {
-  if (["Results", "Revisions", "Lineage", "Worlds"].includes(query.get("view")))
+  if (
+    ["Results", "Revisions", "Lineage", "Worlds", "Cross-model"].includes(
+      query.get("view"),
+    )
+  )
     tab = query.get("view");
   if (query.get("arm") === "C") arm = "C";
   before = after = 0;
@@ -212,12 +216,26 @@ function render() {
   bookmark();
   nav.innerHTML = blind
     ? "<small>Blind comparison</small>"
-    : ["Worlds", "Revisions", "Lineage", "Results"]
+    : ["Worlds", "Revisions", "Lineage", "Results", "Cross-model"]
         .map(
           (n) =>
             `<button data-nav=${n} class="${tab === n ? "active" : ""}">${n}</button>`,
         )
         .join("");
+  if (!blind && tab === "Cross-model") {
+    const panel = document.createElement("section");
+    panel.className = "cross";
+    root.replaceChildren(panel);
+    panel.textContent = "Checking source and target…";
+    import("/x01/ui.js")
+      .then((m) => m.mount(panel, esc, fold))
+      .catch(
+        () =>
+          (panel.textContent =
+            "Source review unavailable. Check the private evidence and revision pins."),
+      );
+    return;
+  }
   root.innerHTML =
     tab === "Results"
       ? results()

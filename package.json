@@ -1,11 +1,20 @@
 {
   "name": "wne-memory",
+  "description": "Private WNE Memory companion: optional agent memory, native authoring host and operator review tools for World Never Ends experiments",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yosun/wne-memory.git"
+  },
+  "homepage": "https://github.com/yosun/wne-memory#readme",
   "type": "module",
   "private": true,
   "scripts": {
     "refresh": "node ingest.js",
     "pilot": "node pilot.js",
     "test": "node --test test.js realism.test.js external.test.js",
+    "test:native": "node --test native/*.test.mjs",
+    "render": "node native/review.mjs",
     "start": "node review.js",
     "source:review": "node source-review.js",
     "craft": "node craft/serve.mjs"
