@@ -1,6 +1,6 @@
 {
   "name": "wne-memory",
-  "description": "Private WNE Memory companion: optional agent memory, native authoring host and operator review tools for World Never Ends experiments",
+  "description": "WNE Memory: optional, evidence-pinned memory for World Never Ends generative 3D authoring",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",

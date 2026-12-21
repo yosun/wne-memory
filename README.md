@@ -1,10 +1,16 @@
-# WNE Memory · Meridian Quay
+# WNE Memory
 
-20 December 2026 — private, uncontrolled engineering demonstration. **Not a live agent trial or release.** No inference, account, Studio write or publication occurs on replay.
+*World Never Ends · the collective memory of generative 3D.*
+
+**Start here → [Results, dreams and potential](REPORT.md)** — what we built, what the experiments actually showed (including the negative results), and where this could go.
+
+WNE Memory is a research prototype: an optional memory companion for a 3D world-authoring agent. It records techniques from finished sessions, pins each one to exact revisions and player evidence, and lets a later agent search, inspect and selectively inherit them — with the host, not the agent, deciding what may be recalled. This repository holds the source and operator tools. Raw evidence, session data and the private application and recipe-kit checkouts stay outside it; see [Status and license](REPORT.md#status-and-license).
+
+20 December 2026 — uncontrolled engineering demonstration. **Not a live agent trial or release.** No inference, account, Studio write or publication occurs on replay.
 
 ## New experiments
 
-Use the [private native WNE host and rendering guide](native/README.md). Both groups can author custom geometry, apply physical materials, test lighting and inspect matched player frames. Memory is an optional set of tools. The Meridian Quay instructions below reproduce the historical study.
+Use the [native WNE host and rendering guide](native/README.md). Both groups can author custom geometry, apply physical materials, test lighting and inspect matched player frames. Memory is an optional set of tools. The Meridian Quay instructions below reproduce the historical study.
 
 ## Local review
 
@@ -43,12 +49,18 @@ For stdio MCP, pass the host-generated token in the child process environment `W
 
 New: SQLite host, client adapter, indexer, study worlds, geometry checks, scripted comparison and review UI. Reused privately: app `1964f14e3b5c31d507c10fd88c7d1abd2b09d6d0` including example form library, validation, asset resolution, materialization, WNE engine 2.0.1, scene/player and navigation. The [Ferry Building streetlight](https://worldneverends.com/go/1,2?rev=6815d4a892431ab50b00162285e609bf4a474754&view=Plaza&asset=sf%2Fstreetlight) is by Yosun Chang, *Ferry Building study with OpenAI Codex*, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); new positions, orientation and lighting. No Palace reuse authority assumed. The optional paired-study regression reads local study text only; omit `STUDY` to skip it.
 
-`proof.js` is a private, partial authoring-session routing check only. The turn context recorded `nexus/auto`, not proof of a particular upstream model or bill. No Fireworks-positive rows were observed. P0/P8 remain open. Do not publish private code, evidence or raw session data. Further work includes authorized live generation and billing reconciliation, a cleared review package, production isolation and revocation, generalized version successors and disputed claims, SDK refresh, historical replay after withdrawal, full evaluation and both controlled experiments. No contest submission or eligibility claim.
+`proof.js` is a private, partial authoring-session routing check only. The turn context recorded `nexus/auto`, not proof of a particular upstream model or bill. No Fireworks-positive rows were observed. P0/P8 remain open. Raw evidence, private artifacts and session data stay outside this repository. Further work includes authorized live generation and billing reconciliation, a cleared review package, production isolation and revocation, generalized version successors and disputed claims, SDK refresh, historical replay after withdrawal, full evaluation and both controlled experiments. No contest submission or eligibility claim.
 
-## Separate private craft study
+## Separate craft study
 
 For the ten-session experiment, see the [review controls and expanded realism interface](craft/README.md). With the private evidence installed, `npm run craft` starts the anonymous review and separate operator dashboard. This does not refresh the Atlas, call inference, or alter the Meridian Quay or live rain-study baseline.
 
 ## Cross-model intake
 
 Homogeneous-model trials are closed; keep their evidence separate. The [external technique gate](EXTERNAL.md) stages an Atlas revision or external WNE contribution for operator review. No source is preapproved. The private proposal and demonstration live under `.local/inheritance/`; no generation command is part of this intake.
+
+## Status and license
+
+This repository is public for inspection, citation and discussion. It is **not** open-source licensed: `package.json` declares `UNLICENSED`, and no license is granted for redistribution or commercial use. Contact the owner for reuse.
+
+The World Never Ends application and recipe-kit checkouts, `.local/` runtimes, private databases, raw frames, session transcripts, receipts, private Atlas snapshots and operator reports are not included. The code expects adjacent authorized `../app` and `../kit` checkouts and its own `.local/`; it is not a distributable standalone player. See the [public report](REPORT.md) for results, limits and the open questions.
